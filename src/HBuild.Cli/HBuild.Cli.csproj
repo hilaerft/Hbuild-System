@@ -1,0 +1,45 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>HBuild.Cli</RootNamespace>
+    <AssemblyName>hbuild</AssemblyName>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <!-- === AOT 发布（显式开启，不影响普通 build）================================
+       用法: dotnet publish -p:HbuildAot=true -r win-x64 ...  见 SPEC §8.3 -->
+  <PropertyGroup Condition="'$(HbuildAot)' == 'true'">
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <PublishAot>true</PublishAot>
+    <SelfContained>true</SelfContained>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(HbuildAot)' == 'true'">
+    <!-- 本机 SDK 是 x86 宿主，但 AOT 目标 x64 需要 x64 的 ILCompiler 宿主包 -->
+    <PackageReference Include="runtime.win-x64.Microsoft.DotNet.ILCompiler" Version="10.0.15" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\HBuild.Config\HBuild.Config.csproj" />
+    <ProjectReference Include="..\HBuild.Core\HBuild.Core.csproj" />
+  </ItemGroup>
+
+  <!-- === ILLink 任务改走进程内执行（本机环境必需）=============================
+       microsoft.net.illink.tasks 把 ILLink 声明为 TaskHostFactory，会另起 x86
+       MSBuild 任务宿主靠命名管道握手；受限环境里管道被拒 →
+       error MSB4216（x86 任务宿主无法创建）。
+       MSBuild 对同名 UsingTask 取先声明者，csproj 正文早于 ILLink.targets 求值，
+       因此在此重新声明同名任务（不带 TaskFactory）即可强制进程内执行。
+       纯构建期开关，不改变产物。 -->
+  <UsingTask TaskName="ComputeManagedAssemblies" AssemblyFile="$(ILLinkTasksAssembly)"
+             Condition="'$(ILLinkTasksAssembly)' != ''" />
+  <UsingTask TaskName="ILLink" AssemblyFile="$(ILLinkTasksAssembly)"
+             Condition="'$(ILLinkTasksAssembly)' != ''" />
+
+</Project>

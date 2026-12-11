@@ -1,0 +1,19 @@
+dependency:
+  # 必需依赖：先构建 xy.dll，再构建 app.exe
+  - ../lib/Config.hbuild
+
+build:
+  type: exe
+  Build.System: MSVC
+  thread: 4
+  release.bin: ./bin/Release/
+
+target:
+  - name: app
+    type: exe
+    output: {out}/app.exe
+    source:
+      - src/main.cpp
+    # 跨工程依赖：xy 由 ../lib/Config.hbuild 提供
+    depends:
+      - xy

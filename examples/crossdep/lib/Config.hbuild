@@ -1,0 +1,4 @@
+build:
+  type: static
+  system: MSVC
+  release.bin: ./bin/Release/

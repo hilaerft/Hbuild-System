@@ -1,0 +1,10 @@
+dependency:
+  # 必需依赖：文件不存在会报错
+  - ../lib/Config.hbuild
+  # 可选依赖（"_" 开头）：文件不存在就跳过，不报错
+  _ ../notyet/Config.hbuild
+
+build:
+  type: exe
+  system: MSVC
+  release.bin: ./bin/Release/

@@ -1,0 +1,20 @@
+# GCC / MinGW 工具链验证工程（SPEC §4 / P5 的 Windows 侧验证）
+#
+# 注意：这里验证的是「GCC 工具链分支」——命令构造、-MMD 依赖采集、ar 静态库、
+# 增量判定。它产出 PE（Windows），**不能**证明 Linux 上可运行。
+
+build:
+  type: exe
+  Build.System: GCC
+  thread: 4
+  release.bin: ./out/
+
+target:
+  - name: gccapp
+    type: exe
+    output: {out}/gccapp.exe
+    source:
+      - src/main.cpp
+      - src/util.cpp
+    include:
+      - include

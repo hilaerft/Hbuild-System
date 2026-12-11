@@ -1,0 +1,12 @@
+build:
+  # exe : 可执行文件
+  # dll : 动态库
+  # lib : "憧?"
+  type: exe
+  # 编译器
+  Build.System: MSVC
+  # 并行线程数
+  thread: 4
+  #产出目录
+  debug.bin: ./bin/Debug/
+  release.bin : ./bin/Release/

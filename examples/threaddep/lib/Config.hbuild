@@ -1,0 +1,23 @@
+build:
+  type: dll
+  Build.System: MSVC
+  # 并行编译线程数：6 个源文件，观察是否被限制为 4
+  thread: 4
+  debug.bin: ./bin/Debug/
+  release.bin: ./bin/Release/
+
+target:
+  - name: xy
+    type: dll
+    output: {out}/xy.dll
+    source:
+      - src/xy.cpp
+      - src/xy_a.cpp
+      - src/xy_b.cpp
+      - src/xy_c.cpp
+      - src/xy_d.cpp
+      - src/xy_e.cpp
+    include:
+      - include
+    define:
+      - XY_EXPORTS
