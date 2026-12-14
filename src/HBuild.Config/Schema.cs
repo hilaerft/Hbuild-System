@@ -74,8 +74,11 @@ internal sealed class SectionSchema
 {
     public string Name = "";
 
-    /// <summary>该节不校验键名（用于 if 分支这种「部分覆盖」的自由结构）。</summary>
-    public bool AllowUnknown;
+    /// <summary>
+    /// 进入该节的子结构时跳过 required 检查（键名仍会校验）。
+    /// 用于 if.&lt;工具链&gt;：它只写部分键，但拼错键名应当报错。
+    /// </summary>
+    public bool LenientChildren;
 
     public Dictionary<string, KeySpec> Keys = new(StringComparer.OrdinalIgnoreCase);
 
@@ -256,10 +259,15 @@ internal static class Schemas
             },
         };
 
-        // if.<工具链> 的内容是「部分覆盖」，天然不满足顶层 schema 的 required 约束
-        // （例如只写 build.name 而不写 build.system），因此这里跳过深度校验。
-        // 代价：分支内的键名拼错不会报错——合并后由模型层按需读取。
-        var conditional = new SectionSchema { Name = "if", AllowUnknown = true };
+        // if.<工具链> 是「部分覆盖」：天然不满足顶层 schema 的 required 约束
+        // （例如只写 build.name 不写 build.system）。
+        // 因此键名照常校验（拼错会报错，并给出最近似建议），但 required 检查对整棵子树跳过。
+        var conditional = new SectionSchema
+        {
+            Name = "if",
+            AnyChild = root,
+            LenientChildren = true,
+        };
         root.Keys["if"] = KeySpec.Map(conditional);
 
         return root;

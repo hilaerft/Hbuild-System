@@ -24,7 +24,7 @@ public static class SchemaValidator
             ValidateProject(dependency, root, seen);
     }
 
-    private static void ValidateSection(Node map, SectionSchema schema, string file, string path)
+    private static void ValidateSection(Node map, SectionSchema schema, string file, string path, bool lenient = false)
     {
         if (map.Kind != NodeKind.Map)
         {
@@ -39,7 +39,7 @@ public static class SchemaValidator
             KeySpec? spec = FindSpec(schema, member.Key);
             if (spec is not null)
             {
-                ValidateValue(member, spec, file, Combine(path, member.Key));
+                ValidateValue(member, spec, file, Combine(path, member.Key), lenient);
                 continue;
             }
 
@@ -47,7 +47,7 @@ public static class SchemaValidator
             foreach (var pattern in schema.Patterns)
             {
                 if (!pattern.Pattern.IsMatch(member.Key)) continue;
-                ValidateValue(member, pattern.Spec, file, Combine(path, member.Key));
+                ValidateValue(member, pattern.Spec, file, Combine(path, member.Key), lenient);
                 matched = true;
                 break;
             }
@@ -63,15 +63,16 @@ public static class SchemaValidator
                         $"\"{childPath}\" 应为映射，实际是 {KindName(member.Value.Kind)}");
                 }
 
-                ValidateSection(member.Value, schema.AnyChild, file, childPath);
+                ValidateSection(member.Value, schema.AnyChild, file, childPath, lenient || schema.LenientChildren);
                 continue;
             }
-
-            if (schema.AllowUnknown) continue;
 
             throw new ConfigException(file, member.KeySpan.Line, member.KeySpan.Column,
                 UnknownKeyMessage(member.Key, schema, where));
         }
+
+        // lenient：跳过 required 检查（if 分支只写部分键，但键名仍要合法）
+        if (lenient) return;
 
         foreach (var entry in schema.Keys)
         {
@@ -83,7 +84,7 @@ public static class SchemaValidator
         }
     }
 
-    private static void ValidateValue(Member member, KeySpec spec, string file, string path)
+    private static void ValidateValue(Member member, KeySpec spec, string file, string path, bool lenient = false)
     {
         Node value = member.Value;
 
@@ -106,7 +107,7 @@ public static class SchemaValidator
                         $"\"{path}\" 应为映射，实际是 {KindName(value.Kind)}");
                 }
 
-                if (spec.Child is not null) ValidateSection(value, spec.Child, file, path);
+                if (spec.Child is not null) ValidateSection(value, spec.Child, file, path, lenient);
                 break;
 
             case ValueKind.List:
@@ -132,7 +133,7 @@ public static class SchemaValidator
                                 $"\"{path}\" 的列表项应为映射，实际是 {KindName(item.Kind)}");
                         }
 
-                        ValidateSection(item, spec.ItemSchema, file, path + "[]");
+                        ValidateSection(item, spec.ItemSchema, file, path + "[]", lenient);
                     }
                     else if (item.Kind != NodeKind.Scalar)
                     {
