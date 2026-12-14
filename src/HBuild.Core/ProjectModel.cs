@@ -82,6 +82,9 @@ public sealed class ProjectModel
     public required string BuildDir { get; init; }
     public required string OutDir { get; init; }
 
+    /// <summary>产物基名：&lt;配置&gt;.bin.name 优先，其次 build.name，缺省取工程目录名。</summary>
+    public string ProductName { get; set; } = "";
+
     /// <summary>目标架构（来自 toolchain.*.target_arch），用于 build/&lt;config&gt;/&lt;arch&gt; 隔离。</summary>
     public string Arch { get; set; } = "x86";
 
@@ -123,16 +126,30 @@ public static class ProjectModelLoader
 
         Node root = raw.Root;
         string file = Path.GetFileName(raw.FilePath);
-        Member buildMember = root.FindMember("build")
-            ?? throw new ConfigException(file, 1, 1, "缺少 build 节");
-        Node build = buildMember.Value;
 
+        Member? buildMember = root.FindMember("build");
+        if (buildMember is null) throw new ConfigException(file, 1, 1, "缺少 build 节");
+
+        Node build = buildMember.Value;
         string system = Scalar(build, "system", "Build.System") ?? "MSVC";
+
+        // if.<工具链>：按当前工具链覆盖配置；未匹配的分支直接忽略（回退到顶层 build）
+        root = ApplyConditional(root, ToolKeyOf(system));
+        build = root.FindMember("build")?.Value ?? build;
 
         // <config>.bin 同时声明配置名与输出目录（SPEC §3.6）
         var configured = new List<(string Name, string Dir)>();
+        var configProductNames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
         foreach (Member member in build.Members)
         {
+            // <配置>.bin.name —— 该配置的产物文件名（先判，避免被 .bin 规则吞掉）
+            if (member.Key.EndsWith(".bin.name", StringComparison.OrdinalIgnoreCase))
+            {
+                configProductNames[member.Key[..^9]] = member.Value.Scalar ?? "";
+                continue;
+            }
+
             if (!member.Key.EndsWith(".bin", StringComparison.OrdinalIgnoreCase)) continue;
             configured.Add((member.Key[..^4], member.Value.Scalar ?? "."));
         }
@@ -162,6 +179,11 @@ public static class ProjectModelLoader
 
         string buildDirRaw = Scalar(build, "build_dir") ?? "build";
 
+        string productName =
+            (configProductNames.TryGetValue(selected.Name, out string? configuredName) && configuredName.Length > 0)
+                ? configuredName
+                : (Scalar(build, "name") ?? Path.GetFileName(raw.Directory));
+
         var model = new ProjectModel
         {
             Root = raw.Directory,
@@ -169,6 +191,7 @@ public static class ProjectModelLoader
             Name = Scalar(root.FindMember("project")?.Value, "name")
                    ?? Path.GetFileName(raw.Directory),
             System = system,
+            ProductName = productName,
             ConfigName = selected.Name,
             Arch = arch,
             Thread = Integer(build, "thread") ?? Environment.ProcessorCount,
@@ -204,16 +227,33 @@ public static class ProjectModelLoader
             ?? throw new ConfigException(file, item.Span.Line, item.Span.Column, "target 缺少 name");
 
         string type = Scalar(item, "type") ?? "exe";
-        string outputRaw = Scalar(item, "output")
-            ?? throw new ConfigException(file, item.Span.Line, item.Span.Column,
-                $"target \"{name}\" 缺少 output");
+        string? outputRaw = Scalar(item, "output");
 
         var vars = new Vars(project);
+
+        string outputAbsolute;
+
+        if (!string.IsNullOrEmpty(outputRaw))
+        {
+            outputAbsolute = Abs(project.Root, vars.Expand(outputRaw));
+        }
+        else if (type.Equals("custom", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ConfigException(file, item.Span.Line, item.Span.Column,
+                $"target \"{name}\" 是 custom，必须显式写 output");
+        }
+        else
+        {
+            // 省略 output：{out}/<产物基名>.<扩展名>
+            outputAbsolute = Abs(project.Root,
+                Path.Combine(vars.Expand("{out}"), project.ProductName + ExtensionFor(type)));
+        }
+
         var target = new TargetModel
         {
             Name = name,
             Type = type,
-            Output = Abs(project.Root, vars.Expand(outputRaw)),
+            Output = outputAbsolute,
             Project = project,
         };
 
@@ -291,6 +331,69 @@ public static class ProjectModelLoader
 
         return action;
     }
+
+    // ------------------------------------------------------------ 条件配置 / 命名
+    /// <summary>把配置里的工具链名映射成 if 分支的键。</summary>
+    private static string ToolKeyOf(string system) => system.Trim().ToLowerInvariant() switch
+    {
+        "gcc" or "mingw" or "gnu" => "gcc",
+        "clang" => "clang",
+        _ => "msvc",
+    };
+
+    /// <summary>
+    /// 应用 <c>if.&lt;工具链&gt;</c> 分支：深合并到顶层配置。
+    /// 未找到匹配分支时原样返回（回退到普通 build 配置）。
+    /// </summary>
+    private static Node ApplyConditional(Node root, string toolKey)
+    {
+        Member? ifMember = root.FindMember("if");
+        if (ifMember is null || ifMember.Value.Kind != NodeKind.Map) return root;
+
+        Member? branch = ifMember.Value.FindMember(toolKey);
+        if (branch is null || branch.Value.Kind != NodeKind.Map) return root;
+
+        return MergeNodes(root, branch.Value);
+    }
+
+    /// <summary>深合并两个映射：patch 的键覆盖 base；映射递归合并，其余整体替换。</summary>
+    private static Node MergeNodes(Node baseNode, Node patch)
+    {
+        if (baseNode.Kind != NodeKind.Map || patch.Kind != NodeKind.Map) return patch;
+
+        var result = Node.NewMap(baseNode.Span);
+
+        foreach (Member member in baseNode.Members)
+            result.Members.Add(member);
+
+        foreach (Member patchMember in patch.Members)
+        {
+            Member? existing = result.FindMember(patchMember.Key);
+
+            if (existing is null)
+            {
+                result.Members.Add(patchMember);
+                continue;
+            }
+
+            int index = result.Members.IndexOf(existing);
+            result.Members[index] = new Member
+            {
+                Key = existing.Key,
+                KeySpan = existing.KeySpan,
+                Value = MergeNodes(existing.Value, patchMember.Value),
+            };
+        }
+
+        return result;
+    }
+
+    private static string ExtensionFor(string type) => type.ToLowerInvariant() switch
+    {
+        "dll" => ".dll",
+        "static" => ".lib",
+        _ => ".exe",
+    };
 
     private static void LoadToolchain(Node? toolchain, ToolchainOptions options)
     {

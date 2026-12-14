@@ -57,10 +57,29 @@ try
 
     ProjectModel model = ProjectModelLoader.Load(configFile, configName);
 
-    IToolchain toolchain = model.System.Equals("GCC", StringComparison.OrdinalIgnoreCase) ||
-                           model.System.Equals("MinGW", StringComparison.OrdinalIgnoreCase)
-        ? GccToolchain.Locate(model.Toolchain)
-        : MsvcToolchain.Locate(model.Toolchain);
+    IToolchain toolchain;
+
+    if (model.System.Equals("*", StringComparison.Ordinal))
+    {
+        // system: * —— 任何编译器都可用，按 MSVC → GCC 顺序取第一个能用的
+        try
+        {
+            toolchain = MsvcToolchain.Locate(model.Toolchain);
+        }
+        catch (InvalidOperationException)
+        {
+            toolchain = GccToolchain.Locate(model.Toolchain);
+        }
+    }
+    else if (model.System.Equals("GCC", StringComparison.OrdinalIgnoreCase) ||
+             model.System.Equals("MinGW", StringComparison.OrdinalIgnoreCase))
+    {
+        toolchain = GccToolchain.Locate(model.Toolchain);
+    }
+    else
+    {
+        toolchain = MsvcToolchain.Locate(model.Toolchain);
+    }
 
     BuildPlan plan = BuildPlan.Create(model);
 

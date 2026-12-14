@@ -72,7 +72,10 @@ dependency:
 
 | 节 | 键 | 说明 |
 |---|---|---|
-| `build` | `type` / `system` / `thread` | 默认目标类型 / 工具链（MSVC、GCC）/ 并行线程数 |
+| `build` | `type` / `system` / `thread` | 默认目标类型 / 工具链（`MSVC`、`GCC`，`*` = 任意可用）/ 并行线程数 |
+| `build` | `name` | 产物基名；target 省略 `output` 时用它拼文件名 |
+| `build` | `<配置名>.bin` | **既声明配置名又给出该配置输出目录**，如 `release.bin: ./out/` |
+| `build` | `<配置名>.bin.name` | 该配置的产物文件名（优先级高于 `build.name`） |
 | `build` | `build_dir` / `out_dir` / `cxx_std` | 中间目录 / 输出目录 / 语言标准 |
 | `build` | `<配置名>.bin` | **既声明配置名又给出该配置输出目录**，如 `release.bin: ./out/` |
 | `build` | `lib` | 全局链接库（每个 target 都链） |
@@ -80,6 +83,28 @@ dependency:
 | `target` | `name` / `type` / `output` / `source` / `include` / `define` / `depends` / `deploy` / `link_lib` | 产物定义 |
 | `action` | `name` / `input` / `output` / `command` | 自定义命令节点（`{in}` `{out}` 代表本 action 的输入/输出文件） |
 | `toolchain` | `msvc.*` / `gcc.*` | 工具链路径覆盖（不写则自动探测） |
+| `if` | `<工具链>` | 按工具链覆盖配置（深合并，未匹配则忽略） |
+
+### 按工具链分发配置
+
+```
+build:
+  name: Demo
+  type: exe
+  Build.System: MSVC
+  release.bin: ./out/
+  release.bin.name: RelDemo
+
+if:
+  msvc:
+    build:
+      name: DemoMsvc      # 只覆盖这一项，type/release.bin 等沿用顶层
+  gcc:
+    build:
+      name: DemoGcc
+```
+
+产物名优先级：`<配置名>.bin.name` > `build.name` > 工程目录名。
 
 ### 占位符
 

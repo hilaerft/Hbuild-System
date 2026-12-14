@@ -195,13 +195,16 @@ Config.hbuild:25:7: 错误: target 的必需键 "output" 缺失
 |---|---|---|---|---|
 | `project` | `name` | 串 | 否 | 工程名，默认取目录名 |
 | `dependency` | （列表项） | 列表 | 否 | 其他项目的 `Config.hbuild` 路径（§3.13） |
+| `if` | `<工具链>` | 映射 | 否 | 按工具链覆盖配置，深合并（§3.14） |
 | `build` | `type` | 枚举 | 否 | `exe`\|`dll`\|`static`\|`custom`，默认目标类型 |
-| `build` | `system` | 串 | 是 | 工具链名：`MSVC`\|`GCC`\|`Clang`（§4） |
+| `build` | `system` | 串 | 是 | 工具链名：`MSVC`\|`GCC`\|`Clang`；`*` 表示任意可用编译器（按 MSVC → GCC 顺序取第一个能用的） |
+| `build` | `name` | 串 | 否 | 产物基名；target 省略 `output` 时用它拼出产物文件名 |
 | `build` | `build_dir` | 串 | 否 | 中间目录，默认 `build` |
 | `build` | `common_flags` | 列表 | 否 | 全目标共用编译选项 |
 | `build` | `cxx_std` | 串 | 否 | 如 `c++20` |
 | `build` | `thread` | 整数 | 否 | **并行编译线程数**，默认取 CPU 核数；`jobs` 为别名（§6） |
 | `build` | `<config>.bin` | 串 | 否 | 模式键：配置名 + 该配置输出目录（§3.6） |
+| `build` | `<config>.bin.name` | 串 | 否 | 该配置的产物文件名，优先级高于 `build.name` |
 | `toolchain` | `default` | 串 | 否 | 默认工具链名 |
 | `toolchain.msvc` | `vs_buildtools` / `toolset` / `host_arch` / `target_arch` | 串 | 视情况 | MSVC 探测参数 |
 | `toolchain.gcc` | `cc` / `cxx` / `ar` / `target_arch` | 串 | 视情况 | GCC 命令覆盖 |
@@ -311,6 +314,45 @@ dependency:
 - **(必须)** 循环依赖检测：A → B → A 时报错并打印环（`A → B → A`）。
 - **(已定)** 语义为 **S2 连带构建**：被依赖项目的 target 纳入同一张 DAG，先构建它；它变了本项目相应重编。`S1 只取产物` 与 `S3 显式引用 target` 不采用。
 - **(必须) dll 产物自动部署**：target 的 `depends` 里若有 dll 目标，构建后把该 dll 复制到本 target 的输出目录。**实测依据**：不复制时 `LoadLibraryA("xy.dll")` 返回 `GetLastError=126`（`ERROR_MOD_NOT_FOUND`）。
+
+### 3.14 产物命名与条件配置
+
+**(已实现 2026-12-14)**
+
+产物名优先级（高 → 低）：
+
+1. `<config>.bin.name` —— 该配置专属的产物文件名
+2. `build.name` —— 工程级基名
+3. 工程目录名
+
+target 省略 `output` 时，产物 = `{out}/<产物名><扩展名>`（exe → `.exe`、dll → `.dll`、static → `.lib`）；`custom` 仍必须显式写 `output`。
+
+`if.<工具链>` 按当前工具链做**深合并覆盖**：
+
+```
+build:
+  name: Demo
+  type: exe
+  Build.System: MSVC
+  release.bin: ./out/
+  release.bin.name: RelDemo
+
+if:
+  msvc:
+    build:
+      name: DemoMsvc
+  gcc:
+    build:
+      name: DemoGcc
+```
+
+- 只覆盖写到的键，其余沿用顶层（上例 msvc 下 `type`、`release.bin` 都保留）
+- **未匹配当前工具链时整块忽略**，回退到顶层配置
+- `if` 分支**跳过 schema 深度校验**（它是部分覆盖，天然不满足顶层的 required 约束），代价是分支内键名拼错不会报错
+
+`system: *` 表示不限编译器，构建时按 MSVC → GCC 顺序取第一个可用的；此情形下 `if` 的工具链键取 `msvc`。
+
+**实测**（`examples/features`）：`release.bin.name: RelDemo` + `system: "*"` → 选中 MSVC、产物 `RelDemo.exe`；去掉 `.bin.name` 后由 `if.msvc.build.name: DemoMsvc` 生效 → `DemoMsvc.exe`。
 
 ---
 

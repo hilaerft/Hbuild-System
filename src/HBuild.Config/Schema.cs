@@ -74,6 +74,9 @@ internal sealed class SectionSchema
 {
     public string Name = "";
 
+    /// <summary>该节不校验键名（用于 if 分支这种「部分覆盖」的自由结构）。</summary>
+    public bool AllowUnknown;
+
     public Dictionary<string, KeySpec> Keys = new(StringComparer.OrdinalIgnoreCase);
 
     public List<(Regex Pattern, string Label, KeySpec Spec)> Patterns = new();
@@ -93,6 +96,9 @@ internal sealed class SectionSchema
 internal static class Schemas
 {
     private static readonly Regex ConfigBinPattern = new(@"^[A-Za-z0-9_\-]+\.bin$", RegexOptions.Compiled);
+
+    /// <summary>&lt;配置名&gt;.bin.name：该配置的产物文件名（不含目录）。</summary>
+    private static readonly Regex ConfigBinNamePattern = new(@"^[A-Za-z0-9_\-]+\.bin\.name$", RegexOptions.Compiled);
     private static readonly Regex ConfigNamePattern = new(@"^[A-Za-z0-9_\-]+$", RegexOptions.Compiled);
 
     public static SectionSchema BuildRoot()
@@ -104,7 +110,7 @@ internal static class Schemas
             {
                 ["name"] = KeySpec.Scalar(required: true),
                 ["type"] = KeySpec.Scalar(allowed: new[] { "exe", "dll", "static", "custom" }),
-                ["output"] = KeySpec.Scalar(required: true),
+                ["output"] = KeySpec.Scalar(),
                 ["source"] = KeySpec.List(),
                 ["include"] = KeySpec.List(),
                 ["define"] = KeySpec.List(),
@@ -162,6 +168,7 @@ internal static class Schemas
             {
                 ["type"] = KeySpec.Scalar(allowed: new[] { "exe", "dll", "static", "custom" }),
                 ["system"] = KeySpec.Scalar(required: true, aliases: new[] { "Build.System" }),
+                ["name"] = KeySpec.Scalar(),
                 ["build_dir"] = KeySpec.Scalar(),
                 ["out_dir"] = KeySpec.Scalar(),
                 ["output"] = KeySpec.Scalar(),
@@ -173,6 +180,7 @@ internal static class Schemas
             },
         };
         buildBody.Patterns.Add((ConfigBinPattern, "<config>.bin", KeySpec.Scalar()));
+        buildBody.Patterns.Add((ConfigBinNamePattern, "<config>.bin.name", KeySpec.Scalar()));
 
         SectionSchema msvcBody = new()
         {
@@ -230,7 +238,7 @@ internal static class Schemas
             },
         };
 
-        return new SectionSchema
+        var root = new SectionSchema
         {
             Name = "顶层",
             Keys =
@@ -247,6 +255,14 @@ internal static class Schemas
                 ["additionalOptions"] = KeySpec.List(),
             },
         };
+
+        // if.<工具链> 的内容是「部分覆盖」，天然不满足顶层 schema 的 required 约束
+        // （例如只写 build.name 而不写 build.system），因此这里跳过深度校验。
+        // 代价：分支内的键名拼错不会报错——合并后由模型层按需读取。
+        var conditional = new SectionSchema { Name = "if", AllowUnknown = true };
+        root.Keys["if"] = KeySpec.Map(conditional);
+
+        return root;
     }
 
     public static bool IsConfigName(string name) => ConfigNamePattern.IsMatch(name);

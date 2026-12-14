@@ -67,6 +67,8 @@ public static class SchemaValidator
                 continue;
             }
 
+            if (schema.AllowUnknown) continue;
+
             throw new ConfigException(file, member.KeySpan.Line, member.KeySpan.Column,
                 UnknownKeyMessage(member.Key, schema, where));
         }

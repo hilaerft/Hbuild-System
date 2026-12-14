@@ -1,0 +1,26 @@
+# 产物命名 / system:* / if 分支 的验证工程
+
+build:
+  name: Demo
+  type: exe
+  # "*" = 任何编译器都可用（按 MSVC → GCC 顺序取第一个能用的）
+  Build.System: "*"
+  release.bin: ./out/
+  # 该配置的产物名，优先级高于 build.name 与 if 分支里的 name
+  release.bin.name: RelDemo
+
+# 按工具链覆盖配置；未写到的键沿用上面的 build
+# 注意：当前工具链是 MSVC，所以走 msvc 分支
+if:
+  msvc:
+    build:
+      name: DemoMsvc
+  gcc:
+    build:
+      name: DemoGcc
+
+target:
+  # 故意不写 output —— 应由 <产物基名> + .exe 推导
+  - name: featapp
+    source:
+      - src/main.cpp

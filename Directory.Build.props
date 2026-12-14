@@ -1,0 +1,16 @@
+<Project>
+
+  <PropertyGroup>
+    <!--
+      本仓库使用 SHA-256 对象格式（提交哈希 64 位），而 MSBuild 的 SourceLink
+      只接受 40 位 SHA-1 提交哈希，一旦仓库里有 .git 就会报：
+        "SourceRoot.RevisionId 的值不是有效的提交哈希"
+      本项目不发布 NuGet 包，SourceLink 没有收益，直接全局关闭。
+    -->
+    <EnableSourceLink>false</EnableSourceLink>
+    <PublishRepositoryUrl>false</PublishRepositoryUrl>
+    <EmbedUntrackedSources>false</EmbedUntrackedSources>
+    <SourceLinkEnabled>false</SourceLinkEnabled>
+  </PropertyGroup>
+
+</Project>
