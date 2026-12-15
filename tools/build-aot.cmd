@@ -69,7 +69,7 @@ echo.
   -p:CppLinker="%MSVCX64%\link.exe" ^
   -p:CppLibCreator="%MSVCX64%\lib.exe" ^
   -p:DisableUnsupportedError=true ^
-  --no-restore --nologo
+  --nologo
 
 if errorlevel 1 goto :publish_failed
 
