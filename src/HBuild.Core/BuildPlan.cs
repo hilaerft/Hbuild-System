@@ -12,6 +12,9 @@ public sealed class BuildPlan
 
     public Dictionary<string, TargetModel> ByName { get; } = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>发起本次构建的根工程（compile_commands.json 落在它的目录）。</summary>
+    public ProjectModel? Root { get; private set; }
+
     public static BuildPlan Create(ProjectModel root)
     {
         var byName = new Dictionary<string, TargetModel>(StringComparer.OrdinalIgnoreCase);
@@ -32,6 +35,7 @@ public sealed class BuildPlan
         }
 
         var plan = new BuildPlan();
+        plan.Root = root;
         foreach (var entry in byName) plan.ByName[entry.Key] = entry.Value;
         plan.Ordered.AddRange(TopoSort(all, byName));
         return plan;

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text;
+using System.Text.Json;
 
 namespace HBuild.Core;
 
@@ -64,6 +65,8 @@ public sealed class BuildRunner
 
         if (jobs.Count > 0)
         {
+            WriteCompileCommands(plan, jobs);
+
             int next = -1;
 
             void Worker()
@@ -280,6 +283,71 @@ public sealed class BuildRunner
         int skipped = 0;
         foreach (CompileJob job in jobs) if (job.Skipped) skipped++;
         return skipped;
+    }
+
+    // ------------------------------------------------------------------ IDE 集成
+    /// <summary>
+    /// 生成 compile_commands.json（JSON Compilation Database），供 clangd / IDE 索引。
+    ///
+    /// 关键点：它描述的是**本轮计划要执行的编译命令**，而不是"真正跑过"的命令。
+    /// 所以必须在编译阶段之前、由 jobs 全量生成——增量命中而被跳过的文件也要出现在里面，
+    /// 否则改一个头文件之后 clangd 就丢掉大半个工程。
+    ///
+    /// 落点是根工程目录（Config.hbuild 所在处）。多工程连带构建时，
+    /// 依赖工程的源文件也一并写进这一个文件，路径全部是绝对路径。
+    /// 写失败只警告：IDE 体验不应让构建失败。
+    /// </summary>
+    private void WriteCompileCommands(BuildPlan plan, List<CompileJob> jobs)
+    {
+        ProjectModel? root = plan.Root;
+        if (root is null) return;
+
+        string path = Path.Combine(root.Root, "compile_commands.json");
+
+        try
+        {
+            using var buffer = new MemoryStream();
+
+            using (var writer = new Utf8JsonWriter(buffer, new JsonWriterOptions { Indented = true }))
+            {
+                writer.WriteStartArray();
+
+                foreach (CompileJob job in jobs)
+                {
+                    TargetModel target = job.Target;
+                    string objectPath = target.ObjPathFor(job.Source);
+                    string dependencyJson = objectPath + _toolchain.DependencyFileExtension;
+
+                    List<string> arguments = _toolchain.CompileArguments(
+                        target.Project, target, job.Source, objectPath, dependencyJson);
+
+                    writer.WriteStartObject();
+                    writer.WriteString("directory", target.Project.Root);
+                    writer.WriteString("file", job.Source);
+                    writer.WriteString("output", objectPath);
+
+                    writer.WriteStartArray("arguments");
+                    writer.WriteStringValue(_toolchain.CompilerPath);
+                    foreach (string argument in arguments) writer.WriteStringValue(argument);
+                    writer.WriteEndArray();
+
+                    writer.WriteEndObject();
+                }
+
+                writer.WriteEndArray();
+            }
+
+            File.WriteAllBytes(path, buffer.ToArray());
+
+            if (_verbose)
+            {
+                lock (_out) _out.WriteLine($"compile_commands.json: {jobs.Count} 条 → {path}");
+            }
+        }
+        catch (Exception ex)
+        {
+            lock (_out) _out.WriteLine($"      警告  compile_commands.json 写入失败: {ex.Message}");
+        }
     }
 
     // ------------------------------------------------------------------ 编译

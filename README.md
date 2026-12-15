@@ -141,6 +141,7 @@ hbuild [build] [选项]
 | **deploy** | 附属文件（如 `plugin.ini`）自动跟随产物 |
 | **多架构** | `build/<config>/<arch>/`，x86 与 x64 的中间文件与产物互不覆盖 |
 | **日志** | 每次编译/链接/action 的完整命令行与输出落到 `build/<config>/<arch>/logs/<target>.log` |
+| **IDE 集成** | 每次构建在根工程目录写出 `compile_commands.json`（JSON Compilation Database），clangd / IDE 直接可用；增量跳过的文件同样收录 |
 
 ---
 
@@ -194,7 +195,6 @@ docs/SPEC.md          设计规格
 - **Linux 未验证**：GCC 实现只在 Windows MinGW（GCC 16.2.0）上跑过，产出 PE。Linux 下的 ELF、库名约定、`-l` 写法均未实测。
 - **不做包管理**：无 vcpkg / conan 集成。
 - **无远程缓存**：不做分布式构建。
-- **无 `compile_commands.json` 输出**：暂不能直接喂给 clangd。
 - **单产物工程的 `output` 可省略**：省略时默认 `<工程名>.exe`。
 
 ---

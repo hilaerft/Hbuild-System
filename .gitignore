@@ -7,6 +7,9 @@
 **/build/
 **/out/
 
+# hbuild 每次构建生成的 IDE 索引数据库，属于产物而非输入
+compile_commands.json
+
 # .NET 中间产物
 [Bb]in/
 [Oo]bj/
